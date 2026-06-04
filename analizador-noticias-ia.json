@@ -1,0 +1,157 @@
+{
+  "name": "Analizador de Noticias IA",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10,12,14,16 * * 1-5"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "41d7e257-44a7-44ac-bb8d-251f7dc7546f",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://feeds.finance.yahoo.com/rss/2.0/headline?s=AAPL,MSFT,INTU,NVDA,MELI,ADSK,META,SPGI&region=US&lang=en-US",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "ecb2f2f7-1ce8-4ca6-840d-55a2011b10f9",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nlet noticias = \"\";\n\n// Recorremos todas las noticias y extraemos solo el título\nfor (const item of items) {\n  const titulo = item.json.title || \"Sin título\";\n  noticias += `- ${titulo}\\n`;\n}\n\n// Devolvemos un solo bloque de texto\nreturn [{ json: { texto_noticias: noticias } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "2bbb32af-2f80-4771-9b60-81c4735a7127",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://OLLAMA_HOST:11434/api/generate",
+        "sendBody": true,
+        "contentType": "=json",
+        "specifyBody": "json",
+        "bodyParameters": {
+          "parameters": [
+            {}
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify({\n  \"model\": \"qwen2.5:7b\",\n  \"prompt\": \"Eres un analista financiero experto. Tickers de interés: AAPL, MSFT, INTU, NVDA, MELI, ADSK, META, SPGI. Analiza las siguientes noticias en inglés, tradúcelas al español y filtra SOLO las que afecten directamente a estos tickers o al mercado general. Formato: 🟢 (Alcista) o 🔴 (Bajista) + Ticker + Titular traducido + Resumen en 5 palabras. Si no hay noticias relevantes, escribe 'Sin noticias relevantes hoy'. Noticias: \" + $json.texto_noticias.replace(/\\n/g, ' '),\n  \"stream\": false\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "18657cfe-aeff-4aa3-bdc2-c17a05e0fc18",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.response }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ],
+      "id": "29154c22-eb0c-4f2f-b596-a6552cae2822",
+      "name": "Send a text message",
+      "webhookId": "29ce46c0-df67-44f2-8dc9-03e4e699c6a7",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8cfb889f-f000-436f-a34b-3119f05d5f79",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": ""
+  },
+  "id": "xjgT1vCwVy9nZ8Q7",
+  "tags": []
+}

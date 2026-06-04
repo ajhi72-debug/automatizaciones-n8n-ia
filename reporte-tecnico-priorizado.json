@@ -1,0 +1,214 @@
+{
+  "name": "Alertas RM y Dashboard",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0,45 9-16 * * 1-5"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        -64
+      ],
+      "id": "1d1c1116-7f07-4095-b746-5aa2f30cb750",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?gid=1586605888#gid=1586605888",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1_Resonancia_Magnetica",
+          "mode": "name"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "specifyRange",
+              "headerRow": 4,
+              "firstDataRow": 5
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        32
+      ],
+      "id": "465fcace-484d-4261-bcb2-e2c580236a68",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleApi": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?gid=1586605888#gid=1586605888",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "0_DASHBOARD_OPERATIVO",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        -160
+      ],
+      "id": "857797e5-2a3a-42e5-a66c-d836df1c601c",
+      "name": "Get row(s) in sheet1",
+      "credentials": {
+        "googleApi": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        448,
+        -64
+      ],
+      "id": "7225cb90-c4cf-4c3a-a154-916cf0153286",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\n// Creamos 3 listas separadas para priorizar la información\nlet ordenesTrading = []; // Para ENTRAR / AMPLIAR (Lo más urgente)\nlet alertasRM = [];      // Para análisis técnico (BAT, RSI, etc.)\nlet alertasDash = [];    // Para otras alertas del dashboard\n\n// Función para buscar columnas ignorando espacios y mayúsculas\nfunction getValor(data, nombreBuscado) {\n  for (const key of Object.keys(data)) {\n    if (key.trim().toUpperCase().replace(/[^\\w\\s]/gi, '') === nombreBuscado.toUpperCase().replace(/[^\\w\\s]/gi, '')) {\n      return data[key];\n    }\n  }\n  return null;\n}\n\nfor (const item of items) {\n  const data = item.json;\n  const ticker = data['Ticker'] || getValor(data, 'Ticker');\n  \n  // --- LÓGICA 1: 1_Resonancia_Magnetica (Análisis Técnico) ---\n  const batVal = getValor(data, 'Señal BAT');\n  const rsiVal = getValor(data, 'RSI W');\n  \n  if (ticker && (batVal !== null || rsiVal !== null)) {\n    const bat = String(batVal || '').trim();\n    const rsi = parseFloat(rsiVal) || 0;\n    \n    const ddStr = String(getValor(data, 'Drawdown %') || '0').replace('%', '').replace(',', '.');\n    const dd = parseFloat(ddStr) || 0;\n    \n    const macd = parseFloat(getValor(data, 'MACD Hist')) || 0;\n    const pvt = String(getValor(data, 'PVR Dir (PVT)') || '').trim().toUpperCase();\n\n    if (bat === '3/3') alertasRM.push(` *${ticker}*: BAT 3/3 (señal fuerte)`);\n    \n    if (!isNaN(rsi) && rsi > 0) {\n      if (rsi < 30) alertasRM.push(`📉 *${ticker}*: RSI ${rsi} (posible rebote)`);\n      if (rsi > 70) alertasRM.push(`📈 *${ticker}*: RSI ${rsi} (toma de ganancias)`);\n    }\n    \n    if (!isNaN(dd) && dd < -20) alertasRM.push(`💎 *${ticker}*: Drawdown ${dd}% (zona de compra)`);\n    \n    if (!isNaN(macd) && macd > 0 && pvt.includes('ASC')) alertasRM.push(`✅ *${ticker}*: MACD+ y PVT alcista`);\n  }\n\n  // --- LÓGICA 2: 0_DASHBOARD_OPERATIVO ---\n  const accion = data['ACCION'] || getValor(data, 'ACCION');\n  const alertasText = data['🔔 ALERTAS'] || getValor(data, 'ALERTAS'); \n\n  if (accion || alertasText) {\n    const accionStr = String(accion || '').toUpperCase();\n    const alertasStr = String(alertasText || '').replace('—', '').replace('-', '').trim();\n\n    // 🚨 CONDICIÓN CRÍTICA: ÓRDENES DE TRADING (ENTRAR / AMPLIAR)\n    if ((accionStr.includes('ENTRAR') || accionStr.includes('AMPLIAR')) && !accionStr.includes('NO')) {\n      const textoFinal = alertasStr !== '' ? alertasStr : 'Sin observaciones';\n      // La agregamos a la lista de PRIORIDAD ALTA\n      ordenesTrading.push(`🟢🚨 *${ticker}*: ${accionStr} | 📝 ${textoFinal}`);\n    }\n    // Otras alertas del dashboard (que no son órdenes de trading)\n    else if (alertasStr !== '') {\n      alertasDash.push(`🚨 *${ticker}*: ${alertasStr}`);\n    }\n  }\n}\n\n// --- FORMATO FINAL (PRIORIZADO) ---\nlet mensaje = \"🤖 *REPORTE DE ALERTAS*\\n\\n\";\n\n// 1. ÓRDENES DE TRADING (SIEMPRE ARRIBA)\nif (ordenesTrading.length > 0) {\n  mensaje += \"*🚨 ÓRDENES DE TRADING (ACCIÓN INMEDIATA) 🚨*\\n\" + ordenesTrading.join('\\n') + \"\\n\\n\";\n}\n\n// 2. Análisis Técnico\nif (alertasRM.length > 0) {\n  mensaje += \"*📊 Análisis Técnico:*\\n\" + alertasRM.join('\\n') + \"\\n\\n\";\n} else {\n  mensaje += \"*📊 Análisis Técnico:* Sin alertas técnicas hoy.\\n\\n\";\n}\n\n// 3. Dashboard Operativo (Otras alertas)\nif (alertasDash.length > 0) {\n  mensaje += \"*🎯 Dashboard Operativo:*\\n\" + alertasDash.join('\\n');\n} else {\n  mensaje += \"*🎯 Dashboard Operativo:* Sin novedades.\";\n}\n\nreturn [{ \n  json: { \n    mensaje_final: mensaje, \n    hay_alertas: (ordenesTrading.length > 0 || alertasRM.length > 0 || alertasDash.length > 0) \n  } \n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        -64
+      ],
+      "id": "2b2ca88a-5f3e-46e4-906c-2f7503c98b17",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.mensaje_final }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        864,
+        -64
+      ],
+      "id": "501af525-bd43-4db0-9416-05800e589bbd",
+      "name": "Send a text message",
+      "webhookId": "9172ec43-8992-4636-9b14-49e2b629a7f2",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get row(s) in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "aae05e81-27c4-459f-b3ff-9d1d3c2a7a05",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": ""
+  },
+  "id": "aZYlHqlcX7opWCV6",
+  "tags": []
+}
