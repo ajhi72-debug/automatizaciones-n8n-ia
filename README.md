@@ -11,6 +11,7 @@ Colección de flujos de trabajo (*workflows*) reales construidos en **n8n**, que
 
 - Orquestación de flujos completos con **n8n**
 - Integración de múltiples fuentes: **Google Sheets, APIs REST y RSS**
+- Despliegue de servicios en **contenedores con Docker**
 - **IA autoalojada** con Ollama (modelo Qwen2.5), sin depender de servicios de pago
 - **Procesamiento de lenguaje natural**: traducción, filtrado, clasificación y resumen
 - Lógica de negocio programada en **JavaScript**
@@ -26,6 +27,8 @@ Google Sheets ─┐
 API financiera ─┼──►  n8n (lógica + orquestación)  ──►  Ollama + Qwen2.5   ──►   Telegram
 RSS ───────────┘                                         (sobre Proxmox)        (alertas/reportes)
 ```
+
+*n8n se ejecuta en un contenedor **Docker**; el modelo de IA (Ollama) corre sobre **Proxmox**.*
 
 ## Flujos incluidos
 
@@ -43,7 +46,7 @@ Consulta precios mediante una API financiera, normaliza tickers de distintas bol
 
 ## Stack tecnológico
 
-`n8n` · `Ollama (Qwen2.5)` · `Proxmox` · `JavaScript` · `REST API` · `RSS` · `Google Sheets API` · `Telegram Bot API`
+`n8n` · `Docker` · `Ollama (Qwen2.5)` · `Proxmox` · `JavaScript` · `REST API` · `RSS` · `Google Sheets API` · `Telegram Bot API`
 
 ## Cómo usar
 
